@@ -73,6 +73,40 @@ Required fields on every failure event: `host`, `port`,
 omits `failure_class` (absent, not empty) and has `next_action`
 `"succeed"`.
 
+## Hybrid KEM handshake model (X25519MLKEM768)
+
+`hybridkem.go` models the key-exchange step of a hybrid TLS
+handshake: X25519 combined with ML-KEM-768. `RunHybridHandshake`
+runs one modeled handshake (server ML-KEM-768 keypair + X25519
+keypair, client encapsulation + X25519 agreement, key-confirmation
+tag over the transcript) and logs one structured decision event for
+the run. The key derivation is a model simplification (SHA-256 over
+the concatenated shared secrets, HMAC for the tag), not the TLS 1.3
+HKDF schedule; what it preserves exactly is the failure semantics
+that decide classification.
+
+The case that matters is the tampered ciphertext
+(`TamperMLKEMCiphertext`, test `TestHybridKEMTamperedCiphertext`):
+flipping one bit in the ML-KEM ciphertext does NOT make
+decapsulation fail. ML-KEM uses implicit rejection: decapsulation of
+a well-formed but tampered ciphertext returns a pseudorandom shared
+secret with a nil error, so there is no decapsulation error and no
+parse error to catch. The mismatch only surfaces when the two sides
+compare key-confirmation tags — the server derived a different
+secret, so the tag does not match. The failure is therefore detected
+at key confirmation, at the handshake stage, classified `tls`, action
+`give_up` (fail fast). The contrast is `TruncateCiphertext`: a
+malformed (shortened) ciphertext fails AT decapsulation with
+`mlkem: invalid ciphertext length` — a decapsulation/parse failure,
+never a key-confirmation failure. Tampering with the X25519 public
+key or with the tag itself likewise fails at key confirmation, with
+no decapsulation error. (A tag mismatch alone does not prove the
+secrets differ: a corrupted tag mismatches with agreeing secrets.)
+
+Requires Go 1.24 or later (`crypto/mlkem` was added in Go 1.24).
+
+Run it: `go test -run TestHybridKEM -v ./...`
+
 ## How it maps to postfiatd
 
 The `Client` interface models the stages of postfiatd's outbound
