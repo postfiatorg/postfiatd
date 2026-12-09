@@ -1,0 +1,50 @@
+# Tests the Go prototype package pkg/transport/hybridtls (hybrid TLS
+# failure handling). The repo's pr-check.yml builds and tests C++
+# only, so this workflow is the CI proof that the Go package's tests
+# pass.
+name: Go hybridtls
+
+on:
+  pull_request:
+    paths:
+      - 'pkg/transport/hybridtls/**'
+      - '.github/workflows/go-hybridtls.yml'
+  push:
+    branches:
+      - hybridtls-prototype
+    paths:
+      - 'pkg/transport/hybridtls/**'
+      - '.github/workflows/go-hybridtls.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+        # No dependency cache and no cache-dependency-path: the
+        # module has no dependencies (standard library only), so
+        # there is no go.sum.
+
+      - name: Check formatting
+        working-directory: pkg/transport/hybridtls
+        run: |
+          test -z "$(gofmt -l .)"
+
+      - name: Vet
+        working-directory: pkg/transport/hybridtls
+        run: go vet ./...
+
+      - name: Test (race detector)
+        working-directory: pkg/transport/hybridtls
+        run: go test -count=1 -race ./...
+
+      - name: Test (coverage)
+        working-directory: pkg/transport/hybridtls
+        run: go test -count=1 -cover ./...
