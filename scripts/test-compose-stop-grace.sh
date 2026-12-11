@@ -15,6 +15,14 @@ set -uo pipefail
 
 MIN_GRACE_SECONDS="${MIN_GRACE_SECONDS:-60}"
 SERVICE="${SERVICE:-postfiatd}"
+# Every external tool the checker runs; a missing one is a tool error (exit 2),
+# never a FAIL of a compose file.
+for tool in awk dirname docker jq; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "ERROR: $tool not found" >&2
+        exit 2
+    fi
+done
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [ "$#" -gt 0 ]; then
@@ -27,12 +35,6 @@ else
     )
 fi
 
-for tool in docker jq; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "ERROR: $tool not found" >&2
-        exit 2
-    fi
-done
 if ! docker compose version >/dev/null 2>&1; then
     echo "ERROR: docker compose plugin not available" >&2
     exit 2
